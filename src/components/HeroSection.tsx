@@ -25,7 +25,7 @@ export default function HeroSection() {
           </div>
         </FadeIn>
 
-        <FadeIn delay={0.15} y={40} className="mt-6 overflow-hidden sm:mt-4 md:-mt-5">
+        <FadeIn delay={0.15} y={40} className="mt-8 overflow-hidden sm:mt-10 md:mt-12 lg:mt-14">
           <h1 className="hero-heading w-full whitespace-nowrap text-center text-[11.5vw] font-black uppercase leading-[0.88] tracking-[-0.02em] sm:text-[12vw] md:text-[11vw] lg:text-[11.8vw]">
             {PROFILE.heroTitle}
           </h1>

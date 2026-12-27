@@ -18,9 +18,9 @@ export const PROFILE = {
     description:
       'Un site à refaire, une boutique à lancer, une idée à cadrer ? Écrivez-moi ce que vous avez en tête — je réponds avec un plan, un délai et un prix.',
     ctaLabel: 'Contact Me',
-    email: 'rayenborgi654@gmail.com',
-    githubLabel: 'github.com/Rayen122',
-    githubUrl: 'https://github.com/Rayen122',
+    email: 'yassminehnainia1@gmail.com',
+    githubLabel: 'github.com/Yassminette5',
+    githubUrl: 'https://github.com/Yassminette5',
     location: 'Tunis, Tunisie',
   },
 }

@@ -981,7 +981,7 @@ export default function LivingPortrait() {
     <div
       ref={wrapRef}
       id="magnetWrap"
-      className="pointer-events-auto absolute left-1/2 top-1/2 z-10 w-[400px] -translate-x-1/2 -translate-y-1/2 touch-pan-y sm:w-[500px] md:w-[600px] lg:w-[clamp(640px,78vh,46vw)]"
+      className="pointer-events-auto absolute left-1/2 top-[56%] z-10 w-[400px] -translate-x-1/2 -translate-y-1/2 touch-pan-y sm:w-[500px] md:w-[600px] lg:w-[clamp(620px,74vh,44vw)]"
     >
       <div className="relative will-change-transform">
         <img
