@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { PORTRAIT_BASE_URL, PORTRAIT_FALLBACK_URL, PORTRAIT_IDS } from '../data/portrait'
+import { PORTRAIT_FALLBACK_URL, PORTRAIT_IMAGES } from '../data/portrait'
 
 type ActCall = (now: number) => void
 type ActExtra = {
@@ -132,8 +132,7 @@ export default function LivingPortrait() {
     let rafId = 0
     const timers: number[] = []
 
-    const sheetW = window.innerWidth < 760 ? 640 : 1024
-    const urlFor = (id: string) => `${PORTRAIT_BASE_URL}${id}.png&w=${sheetW}&q=90`
+    const hasExpressions = Object.keys(PORTRAIT_IMAGES).length > 1
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     const OVER = 1.7
@@ -347,16 +346,16 @@ export default function LivingPortrait() {
 
     const loadImg = (name: string) =>
       new Promise<HTMLImageElement | null>((resolve) => {
-        const id = PORTRAIT_IDS[name]
-        if (!id) {
+        const src = PORTRAIT_IMAGES[name]
+        if (!src) {
           resolve(null)
           return
         }
         const img = new Image()
-        img.crossOrigin = 'anonymous'
+        if (/^https?:\/\//.test(src)) img.crossOrigin = 'anonymous'
         img.onload = () => resolve(img)
         img.onerror = () => resolve(null)
-        img.src = urlFor(id)
+        img.src = src
       })
 
     const upload = (name: string, img: HTMLImageElement) => {
@@ -774,7 +773,7 @@ export default function LivingPortrait() {
 
       if (act) {
         if (now - actT > act[actI][2]) advance(now)
-      } else if (!reduced && !pressed && tStart && now - Math.max(lastInput, tStart) > nextIdle) {
+      } else if (hasExpressions && !reduced && !pressed && tStart && now - Math.max(lastInput, tStart) > nextIdle) {
         if (!rotation.length) rotation = [...ROTATION]
         const nextAct = rotation.shift()
         if (nextAct) startAct(nextAct, now)
@@ -940,7 +939,7 @@ export default function LivingPortrait() {
       }
       await take('closed')
       await take('half')
-      const names = Object.keys(PORTRAIT_IDS).filter((n) => !['rest', 'closed', 'half'].includes(n))
+      const names = Object.keys(PORTRAIT_IMAGES).filter((n) => !['rest', 'closed', 'half'].includes(n))
       let i = 0
       await Promise.all(
         Array.from({ length: 6 }, async () => {
