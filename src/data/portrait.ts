@@ -1,14 +1,20 @@
 /**
- * Living Portrait image set.
- * Currently uses Yassmine's custom avatar (`public/avatar/rest.png`).
- * To enable full blinking, eye tracking, and expressions later, drop matching
- * transparent PNGs into `public/avatar/` and add their keys here (e.g. `closed`,
- * `half`, `left`, `right`, `up`, `down`, `winkl`, `winkr`, `laugh`, `shock`, `hearts`).
+ * Living Portrait image set — Yassmine's custom pixel-locked avatar PNGs.
+ * Every image shares the exact same alpha mask so blinking, gaze tracking,
+ * and winking transition with zero edge shimmer.
  */
-export const PORTRAIT_FALLBACK_URL = '/avatar/rest.png'
+export const PORTRAIT_FALLBACK_URL = '/avatar/center.png'
 
 export const PORTRAIT_IMAGES: Record<string, string> = {
-  rest: '/avatar/rest.png',
+  rest: '/avatar/center.png',
+  right: '/avatar/right.png',
+  left: '/avatar/left.png',
+  up: '/avatar/up.png',
+  down: '/avatar/down.png',
+  half: '/avatar/half.png',
+  closed: '/avatar/closed.png',
+  winkl: '/avatar/winkl.png',
+  winkr: '/avatar/winkr.png',
 }
 
 export const ABOUT_DECORS = [
