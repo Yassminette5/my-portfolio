@@ -1,5 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { PORTRAIT_FALLBACK_URL, PORTRAIT_IMAGES } from '../data/portrait'
+import {
+  PORTRAIT_EYE_MASK_URL,
+  PORTRAIT_EYE_PLATE_URL,
+  PORTRAIT_FALLBACK_URL,
+  PORTRAIT_IMAGES,
+} from '../data/portrait'
 
 type ActCall = (now: number) => void
 type ActExtra = {
@@ -10,18 +15,18 @@ type ActExtra = {
 }
 type ActStep = [string, number, number, ActExtra?]
 
-const RING = [
+const GAZE_RING = [
   'e', 'ene', 'ne', 'nne', 'n', 'nnw', 'nw', 'wnw',
   'w', 'wsw', 'sw', 'ssw', 's', 'sse', 'se', 'ese',
 ] as const
 
-const EYEFILE: Record<string, string> = {
-  e: 'right', ene: 'ene', ne: 'upright', nne: 'nne',
-  n: 'up', nnw: 'nnw', nw: 'wnw', wnw: 'wnw',
-  w: 'left', wsw: 'wsw', sw: 'downleft', ssw: 'ssw',
-  s: 'down', sse: 'sse', se: 'downright', ese: 'ese',
-  half: 'half', closed: 'closed',
-}
+const GAZE_INDEX: Record<string, number> = Object.fromEntries(
+  GAZE_RING.map((direction, index) => [direction, index]),
+)
+
+// Maximum iris travel inside the 1024px texture (in UV units).
+const GAZE_X = 13 / 1024
+const GAZE_Y = 6 / 1024
 
 const HAIRS = ['pink', 'blue', 'blonde'] as const
 const SPOT = {
@@ -151,11 +156,29 @@ export default function LivingPortrait() {
       uniform vec2 lean; uniform float overS;
       void main(){ vUv = a; vS = s; vec2 p = a + d + lean; gl_Position = vec4(vec2(p.x-.5, .5-p.y)*2./overS, 0., 1.); }`
     const FS = `precision highp float; varying vec2 vUv; varying float vS;
-      uniform sampler2D faceA, faceB;
-      uniform float fade;
+      uniform sampler2D faceA, faceB, irisSrc, eyePlate, eyeMask;
+      uniform float fade, dynA, dynB;
+      uniform vec2 gaze;
+      const vec2 IRIS_L = vec2(0.39375, 0.48848);
+      const vec2 IRIS_R = vec2(0.60762, 0.47441);
+      const float IRIS_RADIUS = 0.031738;
+      vec4 dynamicFace(vec2 uv){
+        vec4 c = texture2D(eyePlate, uv);
+        float openDst = texture2D(eyeMask, uv).r;
+        float openSrc = texture2D(eyeMask, uv - gaze).r;
+        vec4 iris = texture2D(irisSrc, uv - gaze);
+        float aL = 1. - smoothstep(IRIS_RADIUS - 0.0012, IRIS_RADIUS, distance(uv, IRIS_L + gaze));
+        float aR = 1. - smoothstep(IRIS_RADIUS - 0.0012, IRIS_RADIUS, distance(uv, IRIS_R + gaze));
+        float m = max(aL, aR) * openDst * openSrc;
+        c.rgb = mix(c.rgb, iris.rgb, m);
+        return c;
+      }
       void main(){
         if(vUv.x<0.||vUv.y<0.||vUv.x>1.||vUv.y>1.){ gl_FragColor = vec4(0.); return; }
-        vec4 c = mix(texture2D(faceA,vUv), texture2D(faceB,vUv), fade);
+        vec4 dyn = dynamicFace(vUv);
+        vec4 a = mix(texture2D(faceA,vUv), dyn, dynA);
+        vec4 b = mix(texture2D(faceB,vUv), dyn, dynB);
+        vec4 c = mix(a, b, fade);
         if(c.a<.004){ gl_FragColor = vec4(0.); return; }
         gl_FragColor = vec4(c.rgb*vS, c.a);
       }`
@@ -186,10 +209,22 @@ export default function LivingPortrait() {
       faceA: gl.getUniformLocation(pr, 'faceA'),
       faceB: gl.getUniformLocation(pr, 'faceB'),
       fade: gl.getUniformLocation(pr, 'fade'),
+      irisSrc: gl.getUniformLocation(pr, 'irisSrc'),
+      eyePlate: gl.getUniformLocation(pr, 'eyePlate'),
+      eyeMask: gl.getUniformLocation(pr, 'eyeMask'),
+      gaze: gl.getUniformLocation(pr, 'gaze'),
+      dynA: gl.getUniformLocation(pr, 'dynA'),
+      dynB: gl.getUniformLocation(pr, 'dynB'),
     }
     gl.uniform1f(U.overS, OVER)
     gl.uniform1i(U.faceA, 0)
     gl.uniform1i(U.faceB, 1)
+    gl.uniform1i(U.irisSrc, 2)
+    gl.uniform1i(U.eyePlate, 3)
+    gl.uniform1i(U.eyeMask, 4)
+    gl.uniform1f(U.dynA, 1)
+    gl.uniform1f(U.dynB, 1)
+    gl.uniform2f(U.gaze, 0, 0)
 
     // Damped wave sheet physics
     const count = M * M
@@ -345,13 +380,8 @@ export default function LivingPortrait() {
     const tex: Record<string, WebGLTexture> = {}
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
 
-    const loadImg = (name: string) =>
+    const loadSource = (src: string) =>
       new Promise<HTMLImageElement | null>((resolve) => {
-        const src = PORTRAIT_IMAGES[name]
-        if (!src) {
-          resolve(null)
-          return
-        }
         const img = new Image()
         if (/^https?:\/\//.test(src)) img.crossOrigin = 'anonymous'
         img.onload = () => resolve(img)
@@ -359,10 +389,15 @@ export default function LivingPortrait() {
         img.src = src
       })
 
-    const upload = (name: string, img: HTMLImageElement) => {
-      if (disposed) return
+    const loadImg = (name: string) => {
+      const src = PORTRAIT_IMAGES[name]
+      return src ? loadSource(src) : Promise.resolve(null)
+    }
+
+    const uploadImage = (img: HTMLImageElement) => {
+      if (disposed) return null
       const t = gl.createTexture()
-      if (!t) return
+      if (!t) return null
       gl.activeTexture(gl.TEXTURE5)
       gl.bindTexture(gl.TEXTURE_2D, t)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img)
@@ -370,8 +405,17 @@ export default function LivingPortrait() {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      return t
+    }
+
+    const upload = (name: string, img: HTMLImageElement) => {
+      const t = uploadImage(img)
+      if (!t) return
       tex[name] = t
     }
+
+    let plateTex: WebGLTexture | null = null
+    let maskTex: WebGLTexture | null = null
 
     let alphaMap: Uint8ClampedArray | null = null
     const buildHitMap = (img: HTMLImageElement) => {
@@ -422,6 +466,10 @@ export default function LivingPortrait() {
     let nextBlink = 0
     let blinkStep = -1
     let blinkT = 0
+    let gazeX = 0
+    let gazeY = 0
+    let gazeVX = 0
+    let gazeVY = 0
     let leanX = 0
     let leanY = 0
     let lvX = 0
@@ -440,33 +488,20 @@ export default function LivingPortrait() {
     let moveMs = 1
     let visible = true
 
-    const fileOf = (cell: string) => (cell === 'rest' ? 'rest' : EYEFILE[cell])
     const resolveTex = (name: string) => (tex[name] ? name : undefined)
     const setFace = (n: string, ms: number) => {
       logical = tex[n] ? n : 'rest'
       logicalMs = ms
     }
     const setEye = (cell: string, ms: number) => {
-      const f = fileOf(cell)
-      if (tex[f]) {
+      if (cell === 'rest' || GAZE_INDEX[cell] !== undefined) {
+        eyeNow = 'rest'
+        eyeNowMs = ms
+        return
+      }
+      if (tex[cell]) {
         eyeNow = cell
         eyeNowMs = ms
-      } else {
-        // Fallback to nearest cardinal gaze image when only 4 directions exist
-        const fallback =
-          cell === 'ene' || cell === 'ese' || cell === 'ne' || cell === 'se'
-            ? 'e'
-            : cell === 'wnw' || cell === 'wsw' || cell === 'nw' || cell === 'sw'
-              ? 'w'
-              : cell === 'nne' || cell === 'nnw'
-                ? 'n'
-                : cell === 'sse' || cell === 'ssw'
-                  ? 's'
-                  : 'rest'
-        if (tex[fileOf(fallback)]) {
-          eyeNow = fallback
-          eyeNowMs = ms
-        }
       }
     }
 
@@ -481,11 +516,8 @@ export default function LivingPortrait() {
     const compose = (now: number) => {
       if (logical !== 'rest') show(logical, logicalMs, now)
       else if (hairI >= 0) show(HAIRS[hairI], 70, now)
-      else show(fileOf(eyeNow), eyeNowMs, now)
+      else show(eyeNow, eyeNowMs, now)
     }
-
-    const ringFor = (dx: number, dy: number) =>
-      RING[Math.round((((Math.atan2(-dy, dx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 8))) % 16]
 
     const place = (el: SVGSVGElement, u: number, v: number) => {
       el.style.left = `${(u - 0.5) * 100 + 50}%`
@@ -563,6 +595,7 @@ export default function LivingPortrait() {
       fly.style.opacity = '0'
       hand.style.opacity = '0'
       lookAt = null
+      wantEyes = null
       if (handHeld) {
         handHeld = false
         brush = null
@@ -858,6 +891,40 @@ export default function LivingPortrait() {
       else if (zone && now - zoneSince > 80 && ZONES.hover[zone]) want = ZONES.hover[zone]
       if (want) setFace(want, want === 'rest' ? 110 : 90)
 
+      // Gaze: continuous iris tracking, eased by a soft spring
+      let gtx = 0
+      let gty = 0
+      const gazeAim = (dx: number, dy: number): [number, number] => {
+        const len = Math.hypot(dx, dy)
+        if (len < 1e-5) return [0, 0]
+        const reach = Math.tanh(len * 2.7)
+        return [(dx / len) * reach * GAZE_X, (dy / len) * reach * GAZE_Y]
+      }
+      if (!awake || wantEyes === 'rest') {
+        gtx = 0
+        gty = 0
+      } else if (wantEyes && GAZE_INDEX[wantEyes] !== undefined) {
+        const angle = (GAZE_INDEX[wantEyes] * Math.PI) / 8
+        gtx = Math.cos(angle) * GAZE_X
+        gty = -Math.sin(angle) * GAZE_Y
+      } else if (lookAt) {
+        const p = lookAt()
+        const aim = gazeAim(p[0] - 0.5, p[1] - 0.46)
+        gtx = aim[0]
+        gty = aim[1]
+      } else if (now < scrollUntil) {
+        gtx = 0
+        gty = GAZE_Y * 0.85
+      } else {
+        const aim = gazeAim(pu - 0.5, pv - 0.46)
+        gtx = aim[0]
+        gty = aim[1]
+      }
+      gazeVX += ((gtx - gazeX) * 196 - gazeVX * 25.8) * dt
+      gazeVY += ((gty - gazeY) * 196 - gazeVY * 25.8) * dt
+      gazeX += gazeVX * dt
+      gazeY += gazeVY * dt
+
       // Eyes & blinking
       if (logical === 'rest') {
         if (wantEyes) setEye(wantEyes, 60)
@@ -872,16 +939,7 @@ export default function LivingPortrait() {
             else blinkStep = -1
           }
         } else {
-          let target: [number, number]
-          if (lookAt) {
-            const p = lookAt()
-            target = [p[0] - 0.5, p[1] - 0.46]
-          } else if (now < scrollUntil) {
-            target = [0, 1]
-          } else {
-            target = [pu - 0.5, pv - 0.46]
-          }
-          setEye(Math.hypot(target[0], target[1]) < 0.13 ? 'rest' : ringFor(target[0], target[1]), 50)
+          setEye('rest', 50)
           if (now > nextBlink) {
             blinkStep = 0
             blinkT = now
@@ -947,15 +1005,31 @@ export default function LivingPortrait() {
       gl.bindTexture(gl.TEXTURE_2D, tex[faceA] || tex.rest || null)
       gl.activeTexture(gl.TEXTURE1)
       gl.bindTexture(gl.TEXTURE_2D, tex[faceB] || tex.rest || null)
+      gl.activeTexture(gl.TEXTURE2)
+      gl.bindTexture(gl.TEXTURE_2D, tex.rest || null)
+      gl.activeTexture(gl.TEXTURE3)
+      gl.bindTexture(gl.TEXTURE_2D, plateTex)
+      gl.activeTexture(gl.TEXTURE4)
+      gl.bindTexture(gl.TEXTURE_2D, maskTex)
+      gl.uniform2f(U.gaze, gazeX, gazeY)
+      gl.uniform1f(U.dynA, faceA === 'rest' ? 1 : 0)
+      gl.uniform1f(U.dynB, faceB === 'rest' ? 1 : 0)
       gl.uniform1f(U.fade, Math.min(1, (now - fadeT) / fadeMs))
       gl.uniform2f(U.lean, leanX, leanY)
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0)
     }
 
     ;(async () => {
-      const base = await loadImg('rest')
-      if (!base || disposed) return
+      const [base, plateImg, maskImg] = await Promise.all([
+        loadImg('rest'),
+        loadSource(PORTRAIT_EYE_PLATE_URL),
+        loadSource(PORTRAIT_EYE_MASK_URL),
+      ])
+      if (!base || !plateImg || !maskImg || disposed) return
       upload('rest', base)
+      plateTex = uploadImage(plateImg)
+      maskTex = uploadImage(maskImg)
+      if (!plateTex || !maskTex) return
       buildHitMap(base)
       fallback.style.visibility = 'hidden'
       ready = true
@@ -995,6 +1069,8 @@ export default function LivingPortrait() {
         b.removeEventListener('pointerleave', onBtnLeave)
       })
       Object.values(tex).forEach((t) => gl.deleteTexture(t))
+      if (plateTex) gl.deleteTexture(plateTex)
+      if (maskTex) gl.deleteTexture(maskTex)
       gl.deleteBuffer(restBuf)
       gl.deleteBuffer(dynBuf)
       gl.deleteBuffer(idxBuf)
