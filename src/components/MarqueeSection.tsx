@@ -4,7 +4,7 @@ const SHOTS = [
   'raisstore-1', 'farhty-1', 'calyrox-1', 'isp-1', 'hydro-1',
   'raisstore-2', 'farhty-2', 'calyrox-2', 'hydro-2', 'isp-2',
   'raisstore-3', 'farhty-3', 'calyrox-3', 'hydro-3', 'isp-3',
-].map((n) => `/shots/${n}.webp`)
+].map((n) => `./shots/${n}.webp`)
 
 const HALF = Math.ceil(SHOTS.length / 2)
 const ROW_ONE = SHOTS.slice(0, HALF)

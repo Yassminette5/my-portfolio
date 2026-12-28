@@ -11,6 +11,19 @@ npm run build    # build de production -> dist/
 npm run preview  # prévisualiser le build
 ```
 
+## Mettre en ligne (GitHub Pages)
+
+Le site est publié sur **https://yassminette5.github.io/my-portfolio/**.
+
+Après chaque modification, republier avec :
+
+```bash
+npm run deploy   # build + publication de dist/ sur la branche gh-pages
+```
+
+Le build utilise des chemins relatifs (`base: './'`) pour fonctionner à la fois
+en local et sous le sous-dossier GitHub Pages.
+
 ## Personnalisation rapide
 
 | Quoi | Fichier |
