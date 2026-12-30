@@ -1,21 +1,7 @@
 /**
- * Living Portrait image set — Yassmine's custom pixel-locked avatar PNGs.
- * Every image shares the exact same alpha mask so blinking, gaze tracking,
- * and winking transition with zero edge shimmer.
+ * Static avatar image for the Hero section.
  */
-export const PORTRAIT_FALLBACK_URL = './avatar/center.png'
-export const PORTRAIT_EYE_PLATE_URL = './avatar/eye-plate.png'
-export const PORTRAIT_EYE_MASK_URL = './avatar/eye-mask.png'
-
-// Eye expressions only — gaze directions are animated smoothly by the iris rig
-// in LivingPortrait (eye-plate.png + eye-mask.png + the iris in center.png).
-export const PORTRAIT_IMAGES: Record<string, string> = {
-  rest: './avatar/center.png',
-  half: './avatar/half.png',
-  closed: './avatar/closed.png',
-  winkl: './avatar/winkl.png',
-  winkr: './avatar/winkr.png',
-}
+export const PORTRAIT_IMAGE_URL = './avatar/avatar.png'
 
 export const ABOUT_DECORS = [
   {
