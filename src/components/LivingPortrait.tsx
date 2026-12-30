@@ -99,8 +99,8 @@ function zoneAt(u: number, v: number): string {
   const b = (v - 0.485) / 0.33
   if (a * a + b * b > 1 || v < 0.23) return 'hair'
   if (v < 0.385) return 'brow'
-  if (Math.abs(v - 0.48) < 0.065 && u > 0.32 && u < 0.46) return 'eyeL'
-  if (Math.abs(v - 0.48) < 0.065 && u > 0.54 && u < 0.68) return 'eyeR'
+  if (Math.abs(v - 0.455) < 0.05 && u > 0.33 && u < 0.455) return 'eyeL'
+  if (Math.abs(v - 0.455) < 0.05 && u > 0.545 && u < 0.67) return 'eyeR'
   if (Math.abs(u - 0.5) < 0.055 && v < 0.6) return 'nose'
   if (v > 0.6 && v < 0.71 && Math.abs(u - 0.5) < 0.1) return 'mouth'
   return v > 0.71 ? 'chin' : 'cheek'
@@ -133,7 +133,6 @@ export default function LivingPortrait() {
     const timers: number[] = []
 
     const hasExpressions = Object.keys(PORTRAIT_IMAGES).length > 1
-    const hasFullAtlas = Object.keys(PORTRAIT_IMAGES).length > 20
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     const OVER = 1.7
@@ -441,32 +440,14 @@ export default function LivingPortrait() {
     let visible = true
 
     const fileOf = (cell: string) => (cell === 'rest' ? 'rest' : EYEFILE[cell])
-    const resolveTex = (name: string) => (tex[name] ? name : undefined)
     const setFace = (n: string, ms: number) => {
-      logical = tex[n] ? n : 'rest'
+      logical = n
       logicalMs = ms
     }
     const setEye = (cell: string, ms: number) => {
-      const f = fileOf(cell)
-      if (tex[f]) {
+      if (tex[fileOf(cell)]) {
         eyeNow = cell
         eyeNowMs = ms
-      } else {
-        // Fallback to nearest cardinal gaze image when only 4 directions exist
-        const fallback =
-          cell === 'ene' || cell === 'ese' || cell === 'ne' || cell === 'se'
-            ? 'e'
-            : cell === 'wnw' || cell === 'wsw' || cell === 'nw' || cell === 'sw'
-              ? 'w'
-              : cell === 'nne' || cell === 'nnw'
-                ? 'n'
-                : cell === 'sse' || cell === 'ssw'
-                  ? 's'
-                  : 'rest'
-        if (tex[fileOf(fallback)]) {
-          eyeNow = fallback
-          eyeNowMs = ms
-        }
       }
     }
 
@@ -710,19 +691,10 @@ export default function LivingPortrait() {
           hairI = hairI + 1 >= HAIRS.length ? -1 : hairI + 1
         } else {
           const r = ZONES.tap[z]
-          if (r?.startsWith('act:')) {
-            const actName = r.slice(4)
-            if (hasFullAtlas) startAct(actName, now)
-            else {
-              moodFace = resolveTex('closed') ?? 'rest'
-              moodUntil = now + 450
-            }
-          } else if (r) {
-            moodFace =
-              resolveTex(r) ??
-              (z === 'eyeL' ? resolveTex('winkl') : z === 'eyeR' ? resolveTex('winkr') : resolveTex('closed')) ??
-              'rest'
-            moodUntil = now + 750
+          if (r?.startsWith('act:')) startAct(r.slice(4), now)
+          else if (r) {
+            moodFace = r
+            moodUntil = now + 1100
           }
           poke(downU, downV, 0, 0.5, 0.06)
         }
@@ -750,11 +722,11 @@ export default function LivingPortrait() {
     }
 
     const onBtnEnter = () => {
-      moodFace = resolveTex('hearts') ?? resolveTex('winkl') ?? 'rest'
+      moodFace = 'hearts'
       moodUntil = performance.now() + 1e7
     }
     const onBtnLeave = () => {
-      moodFace = resolveTex('grin') ?? resolveTex('winkr') ?? 'rest'
+      moodFace = 'grin'
       moodUntil = performance.now() + 700
     }
 
@@ -802,11 +774,11 @@ export default function LivingPortrait() {
       if (act) {
         if (now - actT > act[actI][2]) advance(now)
       } else if (hasExpressions && !reduced && !pressed && tStart && now - Math.max(lastInput, tStart) > nextIdle) {
-        if (!rotation.length) rotation = hasFullAtlas ? [...ROTATION] : ['shifty', 'fly', 'doze']
+        if (!rotation.length) rotation = [...ROTATION]
         const nextAct = rotation.shift()
         if (nextAct) startAct(nextAct, now)
         lastInput = now
-        nextIdle = 20000 + Math.random() * 12000
+        nextIdle = 30000 + Math.random() * 15000
         if (!awake) wake(now)
       }
 
